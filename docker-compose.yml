@@ -160,16 +160,23 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Auto-import saved objects (index patterns, dashboards) on `make up`.
+  # Import saved objects into the Global tenant independently of the login default.
   dashboards-import:
     logging: *default-logging
     image: curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6
     command:
-      [
-        "sh",
-        "-c",
-        "for f in /dashboards/*.ndjson; do echo importing $$f; curl -ksS --fail-with-body -H 'osd-xsrf: true' -u admin:$${OPENSEARCH_ADMIN_PASSWORD} -F file=@$$f 'http://opensearch-dashboards:5601/api/saved_objects/_import?overwrite=true' || exit 1; echo; done",
-      ]
+      - sh
+      - -ec
+      - |
+        for file in /dashboards/*.ndjson; do
+          echo "Importing $$file into the Global tenant"
+          result=$$(curl -sS --fail-with-body \
+            -H 'osd-xsrf: true' -H 'securitytenant: global' \
+            --user "admin:$$OPENSEARCH_ADMIN_PASSWORD" -F "file=@$$file" \
+            'http://opensearch-dashboards:5601/api/saved_objects/_import?overwrite=true')
+          printf '%s\n' "$$result"
+          printf '%s\n' "$$result" | grep -Eq '"success"[[:space:]]*:[[:space:]]*true'
+        done
     environment:
       OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
     volumes:

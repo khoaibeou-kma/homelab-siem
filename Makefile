@@ -1,7 +1,9 @@
 # homelab-siem - make targets (works in cmd.exe and POSIX shells)
 ifeq ($(OS),Windows_NT)
+PYTHON ?= python
 PY := .venv/Scripts/python.exe
 else
+PYTHON ?= python3
 PY := .venv/bin/python
 endif
 
@@ -25,13 +27,13 @@ help:
 	@echo   make clean     - stop stack and delete volumes (data loss!)
 
 init:
-	python scripts/init_env.py --force
-	python -m venv .venv
+	$(PYTHON) scripts/init_env.py --force
+	$(PYTHON) -m venv .venv
 	$(PY) -m pip install --quiet -r requirements.txt -r requirements-dev.txt -e ".[dev]"
 
 setup:
-	$(MAKE) init
-	$(MAKE) up
+	"$(MAKE)" init
+	"$(MAKE)" up
 
 up:
 	$(COMPOSE) --profile demo up -d --build --wait --wait-timeout $(WAIT_TIMEOUT) opensearch opensearch-dashboards vector detector loggen
@@ -41,15 +43,15 @@ up:
 
 lan:
 	$(COMPOSE) -f docker-compose.yml -f compose.lan.yml config --quiet
-	$(MAKE) up
+	"$(MAKE)" up
 	$(COMPOSE) -f docker-compose.yml -f compose.lan.yml up -d --wait vector
 
 docker-logs:
-	$(MAKE) up
+	"$(MAKE)" up
 	$(COMPOSE) --profile docker-logs up -d vector-docker
 
 remote:
-	$(MAKE) up WAIT_TIMEOUT=$(WAIT_TIMEOUT)
+	"$(MAKE)" up WAIT_TIMEOUT=$(WAIT_TIMEOUT)
 	$(COMPOSE) --profile remote up -d --build gateway
 	@echo "Remote HTTPS gateway address (self-signed certificate):"
 	@$(COMPOSE) --profile remote port gateway 8443
@@ -84,4 +86,4 @@ verify:
 upgrade-security: init
 	$(COMPOSE) up -d --wait --wait-timeout $(WAIT_TIMEOUT) opensearch
 	$(PY) scripts/migrate_dashboards.py --compose "$(COMPOSE)"
-	$(MAKE) up
+	"$(MAKE)" up

@@ -25,7 +25,7 @@ def check_services(compose: list[str], expected: tuple[str, ...]) -> None:
     for service in expected:
         identifier = run(*compose, "ps", "--status", "running", "-q", service)
         if not identifier:
-            raise RuntimeError(f"{service} is not running")
+            raise RuntimeError(f"{service} is not running; run make up or make setup first")
         state = run(
             "docker",
             "inspect",

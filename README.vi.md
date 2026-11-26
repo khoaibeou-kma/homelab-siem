@@ -23,12 +23,16 @@ chạy trên localhost.
 make setup     # tạo .env, cài công cụ và khởi động stack
 ```
 
-Mở <http://127.0.0.1:5601>, đăng nhập `admin` + mật khẩu trong `.env`.
-Log demo đã chảy sẵn. Sau đó:
+Mở địa chỉ Dashboards mà lệnh in ra (mặc định <http://127.0.0.1:5601>).
+Đăng nhập `admin` với giá trị `OPENSEARCH_ADMIN_PASSWORD` trong `.env`.
+Nếu được hỏi tenant, chọn **Global**. Khi stack vẫn chạy, thực hiện:
 
 ```bash
 make verify    # kiểm tra log và cảnh báo mới của cả 13 luật
 ```
+
+Dùng `make down` khi hoàn tất. Lệnh này giữ nguyên dữ liệu. Xem
+[yêu cầu cài đặt theo hệ điều hành](README.md#requirements).
 
 ### Đưa log THẬT vào
 
@@ -41,16 +45,15 @@ make verify    # kiểm tra log và cảnh báo mới của cả 13 luật
 
 ### Truy cập từ máy khác (tùy chọn)
 
-`make remote` — mở giao diện Dashboards qua HTTPS gateway với chứng chỉ tự ký riêng cho máy
-bạn (chỉ mở UI, **không** mở API OpenSearch 9200). Trong LAN: `https://<IP-máy>:443`. Từ
-internet: port-forward trên router, hoặc an toàn hơn — dùng Tailscale (xem `docs/DECISIONS.md`
-D11 và `SECURITY.md`).
+`make remote` mở giao diện Dashboards qua HTTPS với chứng chỉ tự ký. Mặc định
+gateway chỉ nghe trên loopback. Nếu cần truy cập LAN, xem
+[hướng dẫn cấu hình giao diện riêng](docs/OPERATIONS.md#optional-collection-and-access).
 
 ## Thêm luật / nguồn log
 
 Xem mục tiếng Anh phía trên (quy trình giống hệt, code comment bằng tiếng Anh để chuẩn GitHub).
 Tóm tắt: copy 1 file trong `rules/sigma/`, giữ field ECS, chạy `gen_fixtures.py`, sửa 2 fixture,
-rồi `make test` + `make simulate`.
+rồi `make test` và `make verify` khi stack đang chạy.
 
 ## Sự cố thường gặp
 

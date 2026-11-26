@@ -29,25 +29,38 @@ flowchart LR
 
 ## Requirements
 
-Docker Engine with Compose v2, or Docker Desktop with the WSL2 backend on Windows; Python 3.12; and GNU Make. OpenSearch defaults to a 4 GiB Java heap. The Linux Docker host needs `vm.max_map_count` of at least `262144`.
+Install [Docker with the Compose plugin](https://docs.docker.com/compose/install/), Git, GNU Make, and Python 3.12. The first setup downloads images and Python packages. Allow several GB of free disk and about 8 GiB of memory for Docker with the default 4 GiB OpenSearch heap.
+
+- **Windows:** Start Docker Desktop in Linux-container mode with the WSL 2 backend. In the Python 3.12 installer, select **Add python.exe to PATH**. On a machine with WinGet, install GNU Make with `winget install --exact --id ezwinports.make --source winget`. Open a new PowerShell session for the commands below. [Python on Windows](https://docs.python.org/3.12/using/windows.html) · [WinGet install](https://learn.microsoft.com/en-us/windows/package-manager/winget/install)
+- **Linux or WSL:** Use Bash and check that `python3` is Python 3.12. On Ubuntu 24.04, run `sudo apt-get update` and then `sudo apt-get install git make python3 python3-venv`. In WSL, enable integration for your distro in Docker Desktop. If your 3.12 executable is named differently, use `make setup PYTHON=python3.12` or substitute its actual name.
+
+From the cloned repository directory, check the tools before starting the lab:
+
+```text
+git --version
+make --version
+docker compose version
+docker info --format '{{.ServerVersion}}'
+```
+
+Also check `python --version` on Windows or `python3 --version` on Linux/WSL. If `docker info` fails, start Docker before continuing. OpenSearch requires `vm.max_map_count` of at least `262144` on the machine or VM running Docker. Check it with `sysctl vm.max_map_count` on Linux or `wsl -d docker-desktop -u root sysctl vm.max_map_count` in Windows PowerShell. If it is lower, run `sudo sysctl -w vm.max_map_count=262144` on Linux or `wsl -d docker-desktop -u root sysctl -w vm.max_map_count=262144` in PowerShell. [OpenSearch host setup](https://docs.opensearch.org/latest/install-and-configure/install-opensearch/docker/#configure-important-host-settings)
 
 ## Quick start
 
-From the repository root:
+1. From the repository root, run `make setup`. It creates an ignored `.env` with local credentials, a `.venv` with the pinned tools, and the Docker services. Wait until it prints **Local dashboard address**.
+2. Run `make verify` while the stack is running. A successful demo ends with `Fresh logs: 43/43; fresh rule alerts: 13/13.` Allow a few minutes for the detector to finish.
+3. Open the printed address in your browser. The default is [http://127.0.0.1:5601](http://127.0.0.1:5601). Sign in as `admin` with the `OPENSEARCH_ADMIN_PASSWORD` value in your local `.env`. Choose the **Global** tenant and confirm if prompted. Setup imports the saved objects into that tenant. Open **Dashboards → SIEM Overview**. In **Discover**, select the **SIEM Alert Triage** saved search and set the time range to **Last 15 minutes** if needed.
+4. Keep the stack running if you want to run the live tests below. When finished, run `make down`. It retains the named volumes.
 
-```bash
-make setup   # Generate local credentials, install tools, and start the stack
-make verify  # Check health, listeners, fresh logs, and all rule alerts
-```
-
-Open [Dashboards on localhost](http://127.0.0.1:5601) and sign in as `admin` with the generated `OPENSEARCH_ADMIN_PASSWORD` in your local `.env`. Stop with `make down` to keep your data. For an existing volume from an older release, start with `make upgrade-security`.
+If a host port conflicts, run `make init` to create `.env` if missing, then set `OPENSEARCH_PORT`, `DASHBOARDS_PORT`, or `SIM_JSON_TCP_PORT` there and retry `make up`. Keep the existing passwords. For a previously used volume from an older release, use `make upgrade-security` before `make up`.
 
 ## Usage
 
 | Task | Command or guide |
 | --- | --- |
-| Restart the installed stack | `make up` |
-| Follow logs | `make logs` |
+| Start an installed stack | `make up` |
+| Reload a changed bind-mounted config | `make down`, then `make up` |
+| Follow logs | `make logs`; press Ctrl+C to stop the tail |
 | Inspect logs or add a source | [Log sources and ECS fields](docs/LOG_SOURCES.md) |
 | Enable private LAN syslog, labeled Docker logs, or remote UI | [Optional collection and access](docs/OPERATIONS.md#optional-collection-and-access) |
 | Add or change a rule | [Detection rules and fixtures](docs/DETECTION_RULES.md) |
@@ -55,14 +68,15 @@ Open [Dashboards on localhost](http://127.0.0.1:5601) and sign in as `admin` wit
 
 ## Testing
 
-```bash
-make test       # Python and Sigma regression suite
-make lint       # Ruff lint and formatting
-make validate   # Compose syntax and Vector transform tests
-make verify     # Running stack check using a fresh batch of inert ECS events
+Run `make init` first if you skipped setup. These commands use the repository’s `.venv`:
+
+```text
+make test       # Python and Sigma regression suite; no Docker daemon needed
+make lint       # Ruff lint and formatting; no Docker daemon needed
+make validate   # Compose syntax and Vector tests; Docker required, lab can be stopped
 ```
 
-The recorded live run indexed **43/43 events** and produced **13/13 expected rule alerts**. The check leaves existing detector state in place and suppresses webhooks for its test fixtures. See [local release evidence and limitations](docs/RELEASE_READINESS.md) and the [GitHub Actions workflow](.github/workflows/ci.yml).
+`make verify` is the live check. If you stopped the lab, run `make up` first. It leaves the existing detector state in place and suppresses webhooks for the inert test fixtures. See [local release evidence](docs/RELEASE_READINESS.md) and the [GitHub Actions workflow](.github/workflows/ci.yml).
 
 ## Screenshot
 
