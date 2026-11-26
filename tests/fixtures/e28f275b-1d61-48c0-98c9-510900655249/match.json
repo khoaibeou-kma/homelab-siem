@@ -1,0 +1,92 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user0"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60000
+    }
+  },
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user1"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60001
+    }
+  },
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user2"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60002
+    }
+  },
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user3"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60003
+    }
+  },
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user4"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60004
+    }
+  },
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "ssh_login_failed",
+      "dataset": "linux.auth",
+      "outcome": "failure"
+    },
+    "user": {
+      "name": "user5"
+    },
+    "source": {
+      "ip": "198.51.100.77",
+      "port": 60005
+    }
+  }
+]

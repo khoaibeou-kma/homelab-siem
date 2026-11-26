@@ -1,0 +1,227 @@
+name: homelab-siem
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-opensearch-common: &opensearch-common
+  restart: unless-stopped
+  logging: *default-logging
+  ulimits:
+    memlock:
+      soft: -1
+      hard: -1
+
+x-collector: &default-collector
+  image: timberio/vector:0.45.0-alpine@sha256:936e7e05f54b817f5957acbc72ad32a9b7016f7071c03937ee5cbd199e204c02
+  restart: unless-stopped
+  logging: *default-logging
+
+services:
+  opensearch:
+    <<: *opensearch-common
+    image: opensearchproject/opensearch:2.19.2@sha256:69588c664014fa3d3260ed5dd337f8538fec94790dad00bfbe92301eaaaac240
+    entrypoint: ["/bin/bash", "/opt/siem/bootstrap-security.sh"]
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:-4g} -Xmx${OPENSEARCH_HEAP:-4g}
+      # TLS uses upstream demo certificates; initial users receive generated passwords.
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+      DASHBOARDS_SERVER_PASSWORD: ${DASHBOARDS_SERVER_PASSWORD:?run make init first}
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+      - ./config/opensearch/bootstrap-security.sh:/opt/siem/bootstrap-security.sh:ro
+    ports:
+      # localhost only - OpenSearch is never exposed to the LAN
+      - "127.0.0.1:${OPENSEARCH_PORT:-9200}:9200"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -sku admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 120s
+
+  opensearch-dashboards:
+    <<: *opensearch-common
+    image: opensearchproject/opensearch-dashboards:2.19.2@sha256:569b0ed262c231eac57fa9b582029e081c94e5663867191308eccca15118a1b4
+    environment:
+      OPENSEARCH_HOSTS: '["https://opensearch:9200"]'
+      OPENSEARCH_USERNAME: kibanaserver
+      OPENSEARCH_PASSWORD: ${DASHBOARDS_SERVER_PASSWORD:?run make init first}
+      OPENSEARCH_SSL_VERIFICATIONMODE: none
+    ports:
+      - "127.0.0.1:${DASHBOARDS_PORT:-5601}:5601"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    healthcheck:
+      # /api/status requires auth when the security plugin is enabled
+      test:
+        ["CMD-SHELL", "curl -sf -u \"$$OPENSEARCH_USERNAME:$$OPENSEARCH_PASSWORD\" http://localhost:5601/api/status >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+
+  # One-shot: index templates + ISM policies. Runs on every `make up`.
+  setup:
+    <<: *opensearch-common
+    build:
+      context: .
+      dockerfile: docker/detector.Dockerfile
+    image: homelab-siem/detector:1.0.0
+    command: ["python", "-m", "scripts.setup_indices"]
+    restart: "no"
+    environment: &detector-env
+      OPENSEARCH_URL: https://opensearch:9200
+      OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+      RULES_DIR: /app/rules/sigma
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-14}
+      ALERT_RETENTION_DAYS: ${ALERT_RETENTION_DAYS:-90}
+      MAX_TOTAL_INDEX_SIZE_GB: ${MAX_TOTAL_INDEX_SIZE_GB:-20}
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+  # Vector must wait for index templates, otherwise its first bulk creates
+  # indices with dynamic (text) mappings and wildcard detections break.
+  vector:
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    <<: *default-collector
+    user: root
+    command: ["--config", "/etc/vector/vector.toml"]
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1 && grep -q vector /proc/1/comm"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    environment:
+      OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+    volumes:
+      - ./config/vector/vector.toml:/etc/vector/vector.toml:ro
+      - ./data/logs:/var/log/real:ro
+      - sim-logs:/var/log/sim
+      - vector-data:/var/lib/vector
+    ports:
+      # JSON log injection (make simulate, Winlogbeat-bridge, tests) - local only
+      - "127.0.0.1:${SIM_JSON_TCP_PORT:-5141}:5141"
+
+  vector-docker:
+    <<: *default-collector
+    profiles: ["docker-logs"]
+    user: root
+    command: ["--config", "/etc/vector/docker-logs.toml"]
+    environment:
+      OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+    volumes:
+      - ./config/vector/docker-logs.toml:/etc/vector/docker-logs.toml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  detector:
+    <<: *opensearch-common
+    build:
+      context: .
+      dockerfile: docker/detector.Dockerfile
+    image: homelab-siem/detector:1.0.0
+    # nonroot uid; detection state lives in the detector-state index, not on disk
+    user: "65532:65532"
+    command: ["python", "-m", "detector.engine"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.validate_rules", "--quiet"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      <<: *detector-env
+      DETECT_INTERVAL_SECONDS: ${DETECT_INTERVAL_SECONDS:-60}
+      DETECT_LOOKBACK_MINUTES: ${DETECT_LOOKBACK_MINUTES:-15}
+      ALERT_COOLDOWN_MINUTES: ${ALERT_COOLDOWN_MINUTES:-120}
+      WEBHOOK_TYPE: ${WEBHOOK_TYPE:-discord}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ./rules:/app/rules:ro
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+  # Auto-import saved objects (index patterns, dashboards) on `make up`.
+  dashboards-import:
+    logging: *default-logging
+    image: curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6
+    command:
+      [
+        "sh",
+        "-c",
+        "for f in /dashboards/*.ndjson; do echo importing $$f; curl -ksS --fail-with-body -H 'osd-xsrf: true' -u admin:$${OPENSEARCH_ADMIN_PASSWORD} -F file=@$$f 'http://opensearch-dashboards:5601/api/saved_objects/_import?overwrite=true' || exit 1; echo; done",
+      ]
+    environment:
+      OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+    volumes:
+      - ./dashboards:/dashboards:ro
+    restart: "no"
+    depends_on:
+      opensearch-dashboards:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+  # TLS gateway exposing ONLY the Dashboards UI beyond localhost (profile:
+  # remote). Defaults to loopback; opt in to a private interface for LAN access.
+  # A unique self-signed certificate is generated on first start.
+  gateway:
+    logging: *default-logging
+    image: homelab-siem/gateway:1.0.0
+    build:
+      context: .
+      dockerfile: docker/nginx.Dockerfile
+    ports:
+      - "${REMOTE_BIND_IP:-127.0.0.1}:${REMOTE_HTTPS_PORT:-443}:8443"
+    volumes:
+      - gateway-tls:/etc/nginx/certs
+    restart: unless-stopped
+    profiles: ["remote"]
+    depends_on:
+      opensearch-dashboards:
+        condition: service_healthy
+
+  # Demo traffic generator (profile: demo) - writes ambient logs, no attacks.
+  # Runs as root to write into the root-owned shared volume (see SECURITY.md).
+  loggen:
+    logging: *default-logging
+    build:
+      context: .
+      dockerfile: docker/loggen.Dockerfile
+    image: homelab-siem/loggen:1.0.0
+    labels:
+      homelab.siem.collect: "true"
+    environment:
+      LOGGEN_INTERVAL_SECONDS: 2
+    volumes:
+      - sim-logs:/var/log/sim
+    restart: unless-stopped
+    profiles: ["demo"]
+    depends_on:
+      vector:
+        condition: service_started
+
+volumes:
+  opensearch-data:
+  sim-logs:
+  vector-data:
+  gateway-tls:

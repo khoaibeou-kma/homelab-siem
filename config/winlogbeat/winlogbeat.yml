@@ -1,0 +1,39 @@
+# Winlogbeat 7.17 configuration for homelab-siem.
+# Winlogbeat 7.17 writes the Elasticsearch 7.10 wire protocol, which
+# OpenSearch 2.x accepts directly (docs/windows-agent.md).
+#
+# Install on the Windows host running Docker Desktop:
+#   1. .\winlogbeat.exe -c winlogbeat.yml -e   (test run)
+#   2. .\install-service-winlogbeat.ps1 ; Start-Service winlogbeat
+#
+# Credentials: create a keystore so the password is not in this file:
+#   .\winlogbeat.exe keystore create
+#   .\winlogbeat.exe keystore add ES_PASS
+#   (value: the OPENSEARCH_ADMIN_PASSWORD from homelab-siem/.env)
+
+winlogbeat.event_logs:
+  - name: Application
+  - name: System
+  - name: Security
+  - name: Microsoft-Windows-PowerShell/Operational
+
+output.elasticsearch:
+  hosts: ["https://127.0.0.1:9200"]
+  username: "admin"
+  password: "${ES_PASS}"
+  ssl.verification_mode: "none"   # demo certificates - see SECURITY.md
+  index: "logs-windows-%{+yyyy.MM.dd}"
+
+setup.template:
+  name: "logs-windows"
+  pattern: "logs-windows-*"
+  overwrite: true
+
+# Keep the beat quiet about its own index templates
+setup.ilm.enabled: false
+
+logging.level: info
+logging.to_files: true
+logging.files:
+  path: C:\ProgramData\winlogbeat\Logs
+  keepfiles: 3

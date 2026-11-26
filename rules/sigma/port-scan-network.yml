@@ -1,0 +1,26 @@
+title: Port Scan Detected on Network Device
+id: c9b9edae-2b4e-4b54-8bd2-1f75c170dbfe
+status: stable
+description: >
+    A single source IP generated dropped connections to many distinct
+    destination ports on the monitored network device - port scanning.
+references:
+    - https://attack.mitre.org/techniques/T1046/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1046
+    - attack.discovery
+logsource:
+    category: network
+detection:
+    sel_net:
+        event.dataset: network.syslog
+    sel_drop:
+        message|contains: DROP
+    sel_dport:
+        destination.port|exists: true
+    condition: sel_net and sel_drop and sel_dport | count(destination.port) by source.ip > 15
+falsepositives:
+    - Vulnerability scanners with documented authorisation
+level: medium

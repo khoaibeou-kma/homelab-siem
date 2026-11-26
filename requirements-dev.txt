@@ -1,0 +1,5 @@
+# Direct development tools used for the 2026-11-06 local release checks.
+# Runtime pins live in requirements.txt; transitive dependencies are not locked.
+pytest==9.2.0
+ruff==0.17.3
+pre-commit==4.7.0

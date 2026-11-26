@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sysmon configuration (starting point) for homelab-siem.
+  Install:  Sysmon64.exe -accepteula -i sysmonconfig-export.xml
+  Update:   Sysmon64.exe -c sysmonconfig-export.xml
+  Inspired by SwiftOnSecurity's sysmon-config, reduced to events the
+  homelab pipeline actually uses. Tweak to your environment.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256</HashAlgorithms>
+  <EventFiltering>
+    <!-- Process creation (EID 1) -->
+    <ProcessCreate onmatch="exclude">
+      <Image condition="begin with">C:\Windows\System32\conhost.exe</Image>
+    </ProcessCreate>
+
+    <!-- Network connections (EID 3) -->
+    <NetworkConnect onmatch="exclude">
+      <Image condition="is">C:\Windows\System32\svchost.exe</Image>
+    </NetworkConnect>
+
+    <!-- File creation time changed (EID 2) - excluded, noisy -->
+    <FileCreateTime onmatch="include">
+      <Image condition="is">-</Image>
+    </FileCreateTime>
+
+    <!-- Process termination (EID 5) - excluded, noisy -->
+    <ProcessTerminate onmatch="include">
+      <Image condition="is">-</Image>
+    </ProcessTerminate>
+
+    <!-- Raw disk access (EID 9) -->
+    <RawAccessRead onmatch="exclude">
+      <Image condition="begin with">C:\Windows\</Image>
+    </RawAccessRead>
+
+    <!-- File deletion / archive (EIDs 23, 26) - keep only non-temp -->
+    <FileDelete onmatch="exclude">
+      <TargetFilename condition="begin with">C:\Users\</TargetFilename>
+      <TargetFilename condition="contains">\AppData\Local\Temp\</TargetFilename>
+    </FileDelete>
+
+    <!-- Clipboard change (EID 24) - excluded -->
+    <ClipboardChange onmatch="include">
+      <Image condition="is">-</Image>
+    </ClipboardChange>
+
+    <!-- DNS query (EID 22) - keep everything -->
+    <DnsQuery onmatch="exclude">
+      <Image condition="end with">.tmp</Image>
+    </DnsQuery>
+  </EventFiltering>
+</Sysmon>

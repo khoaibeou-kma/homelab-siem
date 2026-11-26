@@ -1,0 +1,14 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "code": "4624",
+      "dataset": "windows.security",
+      "provider": "Microsoft-Windows-Security-Auditing"
+    },
+    "host": {
+      "name": "WIN-LAB01"
+    },
+    "message": "An account was successfully logged on"
+  }
+]

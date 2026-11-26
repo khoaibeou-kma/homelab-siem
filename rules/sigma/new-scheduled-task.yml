@@ -1,0 +1,21 @@
+title: New Scheduled Task Created
+id: f2cae85e-d63d-4222-bc50-7821a8eba2d2
+status: stable
+description: Event 4698 - a scheduled task was created on a Windows host.
+references:
+    - https://attack.mitre.org/techniques/T1053/005/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1053.005
+    - attack.persistence
+logsource:
+    product: windows
+    service: security
+detection:
+    sel:
+        event.code: "4698"
+    condition: sel
+falsepositives:
+    - Approved software installers registering maintenance tasks
+level: medium

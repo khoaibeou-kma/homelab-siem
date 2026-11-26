@@ -1,0 +1,17 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "code": "4698",
+      "dataset": "windows.security",
+      "provider": "Microsoft-Windows-Security-Auditing"
+    },
+    "host": {
+      "name": "WIN-LAB01"
+    },
+    "process": {
+      "command_line": "C:\\Windows\\system32\\schtasks.exe /create /tn updater /tr cmd.exe"
+    },
+    "message": "Scheduled task created"
+  }
+]

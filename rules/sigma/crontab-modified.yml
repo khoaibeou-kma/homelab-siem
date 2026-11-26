@@ -1,0 +1,21 @@
+title: Crontab Modified
+id: 0098f08c-c592-4e71-9be3-cf01ac976fcf
+status: stable
+description: A user crontab was created, replaced or deleted - common persistence vector.
+references:
+    - https://attack.mitre.org/techniques/T1053/003/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1053.003
+    - attack.persistence
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    sel:
+        event.action: crontab_modified
+    condition: sel
+falsepositives:
+    - Approved scheduled-job maintenance
+level: medium

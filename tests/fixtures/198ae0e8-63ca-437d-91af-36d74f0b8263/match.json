@@ -1,0 +1,12 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "user_account_created",
+      "dataset": "linux.auth"
+    },
+    "user": {
+      "name": "ghostuser"
+    }
+  }
+]

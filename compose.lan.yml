@@ -1,0 +1,6 @@
+# Explicit opt-in for unauthenticated LAN syslog.
+services:
+  vector:
+    ports:
+      - "${SYSLOG_BIND_IP:?set SYSLOG_BIND_IP to your private interface}:${SYSLOG_UDP_PORT:-5514}:5140/udp"
+      - "${SYSLOG_BIND_IP:?set SYSLOG_BIND_IP to your private interface}:${SYSLOG_UDP_PORT:-5514}:5140/tcp"

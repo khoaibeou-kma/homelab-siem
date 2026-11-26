@@ -1,0 +1,38 @@
+data_dir = "/var/lib/vector"
+
+[sources.docker_logs_src]
+type = "docker_logs"
+include_labels = ["homelab.siem.collect=true"]
+
+[transforms.docker_norm]
+type = "remap"
+inputs = ["docker_logs_src"]
+source = '''
+.event.kind = "event"
+.event.dataset = "docker.container"
+.event.module = "docker"
+.event.category = ["container"]
+.event.action = "container_log"
+.event.ingested = now()
+.ecs.version = "8.11.0"
+."@timestamp" = .timestamp
+if is_null(."@timestamp") { ."@timestamp" = now() }
+.container.name = to_string(.container_name) ?? "unknown"
+.container.id = to_string(.container_id) ?? null
+# docker labels mix object/scalar shapes across events and break index mappings
+del(.label)
+'''
+
+[sinks.os_docker]
+type = "elasticsearch"
+inputs = ["docker_norm"]
+endpoints = ["https://opensearch:9200"]
+api_version = "v7"
+bulk.index = "logs-docker-%Y.%m.%d"
+compression = "gzip"
+healthcheck.enabled = true
+auth.strategy = "basic"
+auth.user = "admin"
+auth.password = "${OPENSEARCH_ADMIN_PASSWORD}"
+tls.verify_certificate = false
+tls.verify_hostname = false

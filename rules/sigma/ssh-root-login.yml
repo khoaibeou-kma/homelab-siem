@@ -1,0 +1,23 @@
+title: Successful SSH Login as Root
+id: 4541fa37-6eb7-4d2b-8644-b05c585e0d50
+status: stable
+description: Direct SSH authentication with the root account succeeded.
+references:
+    - https://attack.mitre.org/techniques/T1078/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1078
+    - attack.defense_evasion
+logsource:
+    category: authentication
+    product: linux
+detection:
+    sel_login:
+        event.action: ssh_login_success
+    sel_root:
+        user.name: root
+    condition: sel_login and sel_root
+falsepositives:
+    - Hosts where direct root SSH is explicitly allowed and approved
+level: medium

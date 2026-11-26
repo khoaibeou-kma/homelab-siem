@@ -1,0 +1,21 @@
+title: New Local User Account Created
+id: 198ae0e8-63ca-437d-91af-36d74f0b8263
+status: stable
+description: A new user account was created via useradd on a monitored Linux host.
+references:
+    - https://attack.mitre.org/techniques/T1136/001/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1136.001
+    - attack.persistence
+logsource:
+    category: iam
+    product: linux
+detection:
+    sel:
+        event.action: user_account_created
+    condition: sel
+falsepositives:
+    - Approved provisioning automation
+level: medium

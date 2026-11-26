@@ -1,0 +1,16 @@
+[
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "192.168.1.1"
+    },
+    "message": "kernel: ACCEPT IN=eth0 SRC=192.168.1.20 DST=192.168.1.1 DPT=443 PROTO=TCP"
+  }
+]

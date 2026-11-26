@@ -1,0 +1,28 @@
+title: Network Device Configuration Change
+id: 25472dbc-f65c-42e6-85c2-bdc2bc054784
+status: stable
+description: >
+    A network device reported a configuration change - tampering with network
+    infrastructure is a defense-evasion technique.
+references:
+    - https://attack.mitre.org/techniques/T1562/001/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1562.001
+    - attack.defense_evasion
+logsource:
+    category: network
+detection:
+    sel_net:
+        event.dataset: network.syslog
+    sel_msg:
+        message|contains:
+            - "configuration changed"
+            - "config changed"
+            - "running-config"
+            - "startup-config"
+    condition: sel_net and sel_msg
+falsepositives:
+    - Approved network maintenance
+level: low

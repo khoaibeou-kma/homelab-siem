@@ -1,0 +1,274 @@
+[
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1000
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1000 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1001
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1001 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1002
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1002 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1003
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1003 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1004
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1004 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1005
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1005 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1006
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1006 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1007
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1007 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1008
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1008 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1009
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1009 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1010
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1010 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1011
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1011 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1012
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1012 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1013
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1013 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1014
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1014 PROTO=TCP"
+  },
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "198.51.100.9"
+    },
+    "destination": {
+      "port": 1015
+    },
+    "message": "kernel: DROP IN=eth0 SRC=198.51.100.9 DST=192.168.1.10 DPT=1015 PROTO=TCP"
+  }
+]

@@ -1,0 +1,44 @@
+[project]
+name = "homelab-siem"
+version = "0.1.0"
+description = "Mini SIEM homelab - Vector + OpenSearch + Sigma detections"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "opensearch-py>=3.0.0,<4",
+    "pysigma>=0.11.12,<0.12",
+    "PyYAML>=6.0,<7",
+    "requests>=2.31,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8.0",
+    "pre-commit>=4.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["detector", "scripts"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["detector", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# allow long fixture dicts / inline data in tests and simulation payloads
+"tests/*" = ["E501"]
+"detector/simulate.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

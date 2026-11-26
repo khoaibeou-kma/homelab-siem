@@ -1,0 +1,13 @@
+[
+  {
+    "@timestamp": "2026-10-31T03:15:00Z",
+    "event": {
+      "action": "logon_success",
+      "dataset": "windows.security",
+      "hour": 3
+    },
+    "user": {
+      "name": "svc-backup"
+    }
+  }
+]

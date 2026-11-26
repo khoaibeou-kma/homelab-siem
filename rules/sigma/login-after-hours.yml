@@ -1,0 +1,28 @@
+title: Login Outside Business Hours
+id: c8c89dd4-a852-471f-a936-dc807258a498
+status: stable
+description: >
+    A successful SSH or Windows logon occurred between 22:00 and 05:59 local
+    (container) time - review whether the activity was expected.
+references:
+    - https://attack.mitre.org/techniques/T1078/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1078
+    - attack.initial_access
+logsource:
+    category: authentication
+detection:
+    sel_login:
+        event.action:
+            - ssh_login_success
+            - logon_success
+    sel_night_hi:
+        event.hour|gte: 22
+    sel_night_lo:
+        event.hour|lte: 5
+    condition: sel_login and (sel_night_hi or sel_night_lo)
+falsepositives:
+    - On-call engineers, scheduled jobs with interactive logons
+level: low

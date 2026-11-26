@@ -1,0 +1,478 @@
+# homelab-siem log pipeline
+# Sources -> normalization (ECS) -> OpenSearch.
+# Category conventions (index per day):
+#   logs-linux-%Y.%m.%d    auth + system syslog (sshd, sudo, useradd, cron...)
+#   logs-windows-%Y.%m.%d  Windows events (winlogbeat-shaped JSON or injected)
+#   logs-docker-%Y.%m.%d   container stdout/stderr
+#   logs-network-%Y.%m.%d  router / network device syslog (UDP/TCP 5140)
+
+data_dir = "/var/lib/vector"
+
+# ---------------------------------------------------------------- sources ---
+
+# Demo + real Linux logs. loggen writes into the shared volume; you can also
+# drop real auth.log / syslog files into the sim-logs volume to ingest them.
+[sources.auth_files]
+type = "file"
+include = ["/var/log/sim/linux-auth.log"]
+read_from = "beginning"
+
+[sources.syslog_files]
+type = "file"
+include = ["/var/log/sim/syslog.log"]
+read_from = "beginning"
+
+# Windows-shaped events as JSON lines (synthetic generator / manual import).
+[sources.windows_files]
+type = "file"
+include = ["/var/log/sim/windows.json"]
+read_from = "beginning"
+
+# Real Linux logs dropped as files into ./data/logs on the host (bind-mounted
+# to /var/log/real): e.g. copy /var/log/auth.log from any Linux box here.
+[sources.real_auth_files]
+type = "file"
+include = ["/var/log/real/linux-auth.log"]
+read_from = "beginning"
+
+[sources.real_syslog_files]
+type = "file"
+include = ["/var/log/real/syslog.log"]
+read_from = "beginning"
+
+# Router / network device syslog (RFC3164 or RFC5424).
+[sources.router_udp]
+type = "socket"
+mode = "udp"
+address = "0.0.0.0:5140"
+decoding.codec = "syslog"
+
+[sources.router_tcp]
+type = "socket"
+mode = "tcp"
+address = "0.0.0.0:5140"
+decoding.codec = "syslog"
+
+# JSON event injection (make simulate, tests, bridge agents).
+[sources.json_tcp]
+type = "socket"
+mode = "tcp"
+address = "0.0.0.0:5141"
+decoding.codec = "json"
+
+# ------------------------------------------------- file prep (raw lines) ---
+
+# Raw syslog-style file line: "Oct 31 10:00:01 host proc[pid]: message"
+[transforms.prep_auth_files]
+type = "remap"
+inputs = ["auth_files", "real_auth_files"]
+drop_on_error = true
+source = '''
+line = to_string(.message) ?? ""
+parsed = parse_regex(line, r'^(?P<ts>\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(?P<host>\S+)\s+(?P<proc>[\w\-.]+)(?:\[\d+\])?:\s(?P<msg>.*)$') ?? {}
+if exists(parsed.ts) {
+  ts_norm = replace!(parsed.ts, r'\s+', " ")
+  year = format_timestamp(now(), "%Y") ?? ""
+  ."@timestamp" = parse_timestamp(ts_norm + " " + year, format: "%b %d %H:%M:%S %Y") ?? now()
+  .host.name = parsed.host
+  .process.name = parsed.proc
+  .message = parsed.msg
+} else {
+  ."@timestamp" = now()
+  .host.name = "unknown-host"
+  .process.name = "unknown"
+}
+sip = to_string(.source_ip) ?? ""
+if sip != "" { .source.ip = sip }
+.transport = "file"
+'''
+
+[transforms.prep_syslog_files]
+type = "remap"
+inputs = ["syslog_files", "real_syslog_files"]
+drop_on_error = true
+source = '''
+line = to_string(.message) ?? ""
+parsed = parse_regex(line, r'^(?P<ts>\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(?P<host>\S+)\s+(?P<proc>[\w\-.]+)(?:\[\d+\])?:\s(?P<msg>.*)$') ?? {}
+if exists(parsed.ts) {
+  ts_norm = replace!(parsed.ts, r'\s+', " ")
+  year = format_timestamp(now(), "%Y") ?? ""
+  ."@timestamp" = parse_timestamp(ts_norm + " " + year, format: "%b %d %H:%M:%S %Y") ?? now()
+  .host.name = parsed.host
+  .process.name = parsed.proc
+  .message = parsed.msg
+} else {
+  ."@timestamp" = now()
+  .host.name = "unknown-host"
+  .process.name = "unknown"
+}
+sip = to_string(.source_ip) ?? ""
+if sip != "" { .source.ip = sip }
+.transport = "file"
+'''
+
+# ------------------------------------------- syslog-socket prep (router) ---
+
+[transforms.prep_router_udp]
+type = "remap"
+inputs = ["router_udp"]
+source = '''
+if is_null(.timestamp) { ."@timestamp" = now() } else { ."@timestamp" = .timestamp }
+.host.name = to_string(.hostname) ?? "network-device"
+.process.name = to_string(.appname) ?? "unknown"
+# to_string(null) is "" which would fail the ip field mapping - keep it absent
+sip = to_string(.source_ip) ?? ""
+if sip != "" { .source.ip = sip }
+.transport = "socket"
+'''
+
+[transforms.prep_router_tcp]
+type = "remap"
+inputs = ["router_tcp"]
+source = '''
+if is_null(.timestamp) { ."@timestamp" = now() } else { ."@timestamp" = .timestamp }
+.host.name = to_string(.hostname) ?? "network-device"
+.process.name = to_string(.appname) ?? "unknown"
+sip = to_string(.source_ip) ?? ""
+if sip != "" { .source.ip = sip }
+.transport = "socket"
+'''
+
+# ------------------------------------------------------------ routing ------
+
+# Auth-related programs go to the auth pipeline; the rest is generic system log.
+[transforms.route_auth]
+type = "route"
+inputs = ["prep_auth_files", "prep_router_udp", "prep_router_tcp"]
+route.auth = 'includes(["sshd","sudo","sudo-edit","useradd","usermod","gpasswd","groupadd","crontab","passwd","unix_chkpwd","sshd-session"], .process.name)'
+
+[transforms.route_syslog]
+type = "route"
+inputs = ["prep_auth_files", "prep_syslog_files"]
+route.system = '!includes(["sshd","sudo","sudo-edit","useradd","usermod","gpasswd","groupadd","crontab","passwd","unix_chkpwd","sshd-session"], .process.name)'
+
+# socket traffic that is not auth-related belongs to the network index
+[transforms.route_network]
+type = "route"
+inputs = ["route_auth._unmatched"]
+route.net = '.transport == "socket"'
+
+# ------------------------------------------------------- Linux auth ECS ----
+
+[transforms.linux_auth_norm]
+type = "remap"
+inputs = ["route_auth.auth"]
+source = '''
+.event.kind = "event"
+.event.dataset = "linux.auth"
+.event.module = "system"
+.event.category = ["authentication"]
+.ecs.version = "8.11.0"
+msg = to_string(.message) ?? ""
+proc = to_string(.process.name) ?? ""
+
+if proc == "sshd" {
+  failed = parse_regex(msg, r'^Failed \S+ for (?:invalid user )?(?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)') ?? {}
+  accepted = parse_regex(msg, r'^Accepted (?P<method>\S+) for (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)') ?? {}
+  if exists(failed.user) {
+    .event.action = "ssh_login_failed"
+    .event.outcome = "failure"
+    .user.name = failed.user
+    .source.ip = failed.ip
+    .source.port = to_int(failed.port) ?? null
+  } else if exists(accepted.user) {
+    .event.action = "ssh_login_success"
+    .event.outcome = "success"
+    .user.name = accepted.user
+    .source.ip = accepted.ip
+    .source.port = to_int(accepted.port) ?? null
+  } else {
+    .event.action = "ssh_other"
+  }
+} else if proc == "sudo" {
+  # "lab-user : TTY=pts/0 ; PWD=/home ; USER=root ; COMMAND=/usr/bin/passwd dev01"
+  ok = parse_regex(msg, r'^(?P<user>\S+)\s*:\s*.*?USER=(?P<target>\S+)\s*;\s*COMMAND=(?P<cmd>.*)$') ?? {}
+  if exists(ok.user) {
+    .event.action = "sudo_command"
+    .event.outcome = "success"
+    .user.name = ok.user
+    .user.effective.name = ok.target
+    .process.command_line = ok.cmd
+  } else if contains(msg, "incorrect password attempts") || contains(msg, "authentication failure") {
+    .event.action = "sudo_auth_failed"
+    .event.outcome = "failure"
+    u = parse_regex(msg, r'(?P<user>[\w\-.]+)\s*:\s*\d+ incorrect password attempts') ?? {}
+    if exists(u.user) { .user.name = u.user }
+  } else {
+    .event.action = "sudo_other"
+  }
+} else if proc == "useradd" {
+  u = parse_regex(msg, r'new user: name=(?P<user>[\w\-.]+)') ?? {}
+  .event.action = "user_account_created"
+  .event.category = ["iam"]
+  if exists(u.user) { .user.name = u.user }
+} else if proc == "usermod" || proc == "gpasswd" {
+  # the dot matches the quoting character (usermod logs use single quotes)
+  g = parse_regex(msg, r'add .(?P<user>[\w\-.]+). to group .(?P<group>[\w\-.]+).') ?? {}
+  .event.action = "user_group_modified"
+  .event.category = ["iam"]
+  if exists(g.user) { .user.name = g.user }
+  if exists(g.group) { .user.target.group.name = g.group }
+} else if proc == "crontab" {
+  .event.action = "crontab_modified"
+  .event.category = ["process"]
+  u = parse_regex(msg, r'\((?P<user>[\w\-.]+)\)\s+(?P<op>REPLACE|BEGIN EDIT|DELETE|LIST)') ?? {}
+  if exists(u.user) { .user.name = u.user }
+} else if proc == "passwd" {
+  .event.action = "password_changed"
+  .event.category = ["iam"]
+} else {
+  .event.action = "auth_other"
+}
+'''
+
+[[tests]]
+name = "ssh_failed_password_via_file_pipeline"
+[[tests.inputs]]
+insert_at = "prep_auth_files"
+value = 'Oct 31 10:00:01 labhost sshd[41001]: Failed password for invalid user admin from 203.0.113.66 port 50001 ssh2'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+.event.action == "ssh_login_failed" && .event.outcome == "failure" && .user.name == "admin" && .source.ip == "203.0.113.66" && .event.dataset == "linux.auth"
+'''
+
+[[tests]]
+name = "ssh_accepted_root"
+[[tests.inputs]]
+insert_at = "prep_auth_files"
+value = 'Oct 31 10:00:05 labhost sshd[41002]: Accepted publickey for root from 10.0.0.9 port 55000 ssh2'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+.event.action == "ssh_login_success" && .user.name == "root" && .source.ip == "10.0.0.9"
+'''
+
+[[tests]]
+name = "sudo_command"
+[[tests.inputs]]
+insert_at = "prep_auth_files"
+value = 'Oct 31 10:00:10 labhost sudo: dev01 : TTY=pts/0 ; PWD=/home/dev01 ; USER=root ; COMMAND=/usr/sbin/usermod -aG sudo dev02'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+.event.action == "sudo_command" && .user.name == "dev01" && .user.effective.name == "root" && .process.command_line == "/usr/sbin/usermod -aG sudo dev02"
+'''
+
+[[tests]]
+name = "useradd_new_account"
+[[tests.inputs]]
+insert_at = "prep_auth_files"
+value = 'Oct 31 10:00:15 labhost useradd[41003]: new user: name=backupsvc, UID=1002, GID=1002, home=/home/backupsvc, shell=/bin/bash'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+.event.action == "user_account_created" && .user.name == "backupsvc"
+'''
+
+# ----------------------------------------------------- Linux misc ECS ------
+
+[transforms.linux_misc_norm]
+type = "remap"
+inputs = ["route_syslog.system"]
+source = '''
+.event.kind = "event"
+.event.dataset = "linux.system"
+.event.module = "system"
+.event.category = ["host"]
+.event.action = "syslog_message"
+.ecs.version = "8.11.0"
+'''
+
+# ------------------------------------------------------ Windows ECS --------
+
+[transforms.route_json]
+type = "route"
+inputs = ["json_tcp"]
+route.fixture = '''match(to_string(.labels.siem_validation) ?? "", r'^[0-9a-f]{32}$')'''
+
+[transforms.validation_fixture]
+type = "remap"
+inputs = ["route_json.fixture"]
+source = '''
+."@timestamp" = parse_timestamp!(."@timestamp", format: "%+")
+.ecs.version = "8.11.0"
+'''
+
+[transforms.windows_norm]
+type = "remap"
+inputs = ["windows_files", "route_json._unmatched"]
+source = '''
+# file source delivers raw JSON lines; the socket json codec delivers objects
+if is_string(.message) {
+  parsed = parse_json(.message) ?? {}
+  if is_object(parsed) {
+    . = merge!(., parsed)
+  }
+}
+.event.kind = "event"
+.event.dataset = "windows.security"
+.event.module = "windows"
+.ecs.version = "8.11.0"
+if is_string(."@timestamp") {
+  ."@timestamp" = parse_timestamp(."@timestamp", format: "%+") ?? now()
+} else if is_null(."@timestamp") {
+  ."@timestamp" = now()
+}
+code = to_string(.event.code) ?? ""
+
+if code == "4624" {
+  .event.action = "logon_success"
+  .event.category = ["authentication"]
+  .event.outcome = "success"
+} else if code == "4625" {
+  .event.action = "logon_failed"
+  .event.category = ["authentication"]
+  .event.outcome = "failure"
+} else if code == "4698" {
+  .event.action = "scheduled_task_created"
+  .event.category = ["process"]
+} else if code == "1102" {
+  .event.action = "audit_log_cleared"
+  .event.category = ["file"]
+} else if code == "104" {
+  .event.action = "system_log_cleared"
+  .event.category = ["file"]
+} else if code == "4104" {
+  .event.action = "powershell_script_block"
+  .event.category = ["process"]
+  .event.provider = "Microsoft-Windows-PowerShell"
+} else {
+  if !exists(.event.action) { .event.action = "windows_event" }
+  if !exists(.event.category) { .event.category = ["windows"] }
+}
+'''
+
+# ------------------------------------------------------- Network ECS -------
+
+[transforms.network_norm]
+type = "remap"
+inputs = ["route_network.net"]
+drop_on_error = true
+source = '''
+.event.kind = "event"
+.event.dataset = "network.syslog"
+.event.module = "network"
+.event.category = ["network"]
+.event.action = "syslog_message"
+.network.protocol = "syslog"
+.observer.type = "network-device"
+.ecs.version = "8.11.0"
+msg = to_string(.message) ?? ""
+dpt = parse_regex(msg, r'DPT=(?P<port>\d+)') ?? {}
+if exists(dpt.port) { .destination.port = to_int(dpt.port) ?? null }
+src = parse_regex(msg, r'SRC=(?P<ip>[\d.]+)') ?? {}
+if exists(src.ip) { .source.ip = src.ip }
+'''
+
+# -------------------------------------------------------- enrichment -------
+
+[transforms.common_enrich]
+type = "remap"
+inputs = [
+  "linux_auth_norm",
+  "linux_misc_norm",
+  "windows_norm",
+  "validation_fixture",
+  "network_norm",
+]
+source = '''
+.event.ingested = now()
+# only computed when the event does not carry one (simulate injects fake hours)
+if !exists(.event.hour) {
+  if is_null(."@timestamp") { ."@timestamp" = now() }
+  hour_str = format_timestamp(."@timestamp", "%H") ?? ""
+  .event.hour = to_int(hour_str) ?? null
+}
+if !exists(.host.name) { .host.name = "unknown-host" }
+'''
+
+# ------------------------------------------------------- index routing -----
+
+[transforms.route_index]
+type = "route"
+inputs = ["common_enrich"]
+route.linux = 'starts_with(to_string(.event.dataset) ?? "", "linux.")'
+route.windows = 'starts_with(to_string(.event.dataset) ?? "", "windows.")'
+route.network = '.event.dataset == "network.syslog"'
+
+# ---------------------------------------------------------------- sinks ----
+
+[sinks.os_linux]
+type = "elasticsearch"
+inputs = ["route_index.linux"]
+endpoints = ["https://opensearch:9200"]
+api_version = "v7"
+bulk.index = "logs-linux-%Y.%m.%d"
+compression = "gzip"
+healthcheck.enabled = true
+auth.strategy = "basic"
+auth.user = "admin"
+auth.password = "${OPENSEARCH_ADMIN_PASSWORD}"
+tls.verify_certificate = false
+tls.verify_hostname = false
+
+[sinks.os_windows]
+type = "elasticsearch"
+inputs = ["route_index.windows"]
+endpoints = ["https://opensearch:9200"]
+api_version = "v7"
+bulk.index = "logs-windows-%Y.%m.%d"
+compression = "gzip"
+healthcheck.enabled = true
+auth.strategy = "basic"
+auth.user = "admin"
+auth.password = "${OPENSEARCH_ADMIN_PASSWORD}"
+tls.verify_certificate = false
+tls.verify_hostname = false
+
+[sinks.os_network]
+type = "elasticsearch"
+inputs = ["route_index.network"]
+endpoints = ["https://opensearch:9200"]
+api_version = "v7"
+bulk.index = "logs-network-%Y.%m.%d"
+compression = "gzip"
+healthcheck.enabled = true
+auth.strategy = "basic"
+auth.user = "admin"
+auth.password = "${OPENSEARCH_ADMIN_PASSWORD}"
+tls.verify_certificate = false
+tls.verify_hostname = false
+
+[[tests]]
+name = "fixture_route_preserves_network_dataset"
+[[tests.inputs]]
+insert_at = "route_json"
+type = "vrl"
+source = '''
+."@timestamp" = "2026-01-01T00:00:00Z"
+.labels.siem_validation = "0123456789abcdef0123456789abcdef"
+.event.dataset = "network.syslog"
+'''
+[[tests.outputs]]
+extract_from = "validation_fixture"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.dataset, "network.syslog")
+assert_eq!(.labels.siem_validation, "0123456789abcdef0123456789abcdef")
+'''

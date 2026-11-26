@@ -1,0 +1,12 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "crontab_modified",
+      "dataset": "linux.auth"
+    },
+    "user": {
+      "name": "root"
+    }
+  }
+]

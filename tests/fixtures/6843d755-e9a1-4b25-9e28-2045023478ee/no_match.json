@@ -1,0 +1,18 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "action": "sudo_command",
+      "dataset": "linux.auth"
+    },
+    "user": {
+      "name": "dev01",
+      "effective": {
+        "name": "root"
+      }
+    },
+    "process": {
+      "command_line": "/bin/ls -la /var/log"
+    }
+  }
+]

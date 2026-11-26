@@ -1,0 +1,62 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Runtime data (logs collected/generated)
+data/logs/
+data/volume/
+*.log
+!tests/**/*.log
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Private archive
+_review/
+
+# Local metadata and generated artifacts
+desktop.ini
+ehthumbs.db
+._*
+~$*
+.Trash-*
+IconCache.db
+*.odopen
+*.code-workspace
+.vs/
+.mypy_cache/
+.pyright/
+.nox/
+.tox/
+*.crt
+*.cer
+*.der
+*.csr
+*.jks
+*.keystore
+*.kdbx
+*.log.*
+/data/
+/volumes/
+/certs/
+*.pcap
+*.pcapng
+*.cap

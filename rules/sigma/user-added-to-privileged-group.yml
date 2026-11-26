@@ -1,0 +1,30 @@
+title: User Added to Privileged Group
+id: 12068438-8aa5-45d7-8c57-f80e222b5353
+status: stable
+description: >
+    A user account was added to a privileged group (sudo, wheel, admin, root)
+    - common persistence or privilege-escalation step.
+references:
+    - https://attack.mitre.org/techniques/T1098/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1098
+    - attack.persistence
+    - attack.privilege_escalation
+logsource:
+    category: iam
+    product: linux
+detection:
+    sel_modified:
+        event.action: user_group_modified
+    sel_group:
+        user.target.group.name:
+            - sudo
+            - wheel
+            - admin
+            - root
+    condition: sel_modified and sel_group
+falsepositives:
+    - Approved administrator onboarding
+level: high

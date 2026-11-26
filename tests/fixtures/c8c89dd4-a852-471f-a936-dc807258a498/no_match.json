@@ -1,0 +1,13 @@
+[
+  {
+    "@timestamp": "2026-10-31T14:15:00Z",
+    "event": {
+      "action": "logon_success",
+      "dataset": "windows.security",
+      "hour": 14
+    },
+    "user": {
+      "name": "dev01"
+    }
+  }
+]

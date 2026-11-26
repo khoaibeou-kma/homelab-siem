@@ -1,0 +1,33 @@
+title: Suspicious PowerShell Script Block
+id: 5dec6fed-cde2-414d-a227-028ec61a6655
+status: stable
+description: >
+    PowerShell script-block logging captured a command line with classic
+    download-cradle, encoded-command or reflection indicators.
+references:
+    - https://attack.mitre.org/techniques/T1059/001/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1059.001
+    - attack.execution
+logsource:
+    product: windows
+    service: powershell
+detection:
+    sel_ps:
+        event.code: "4104"
+    sel_cmdline:
+        process.command_line|contains:
+            - " -enc"
+            - " -w hidden"
+            - " -nop"
+            - "IEX ("
+            - "DownloadString"
+            - "FromBase64String"
+            - "Invoke-Mimikatz"
+            - "Invoke-Expression"
+    condition: sel_ps and sel_cmdline
+falsepositives:
+    - Administrative scripts using encoded commands deliberately
+level: high

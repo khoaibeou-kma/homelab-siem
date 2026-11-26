@@ -1,0 +1,23 @@
+title: SSH Brute Force - Same Source and User
+id: 0b6c544d-1ff7-4784-b60f-6412241f08c4
+status: stable
+description: >
+    Many failed SSH authentications for the same user account coming from a
+    single source IP within the detection lookback window.
+references:
+    - https://attack.mitre.org/techniques/T1110/001/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1110.001
+    - attack.execution
+logsource:
+    category: authentication
+    product: linux
+detection:
+    sel:
+        event.action: ssh_login_failed
+    condition: sel | count() by user.name,source.ip > 10
+falsepositives:
+    - Misconfigured service or script retrying stale credentials
+level: high

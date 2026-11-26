@@ -1,0 +1,16 @@
+[
+  {
+    "@timestamp": "2026-10-31T11:00:00Z",
+    "event": {
+      "dataset": "network.syslog",
+      "action": "syslog_message"
+    },
+    "host": {
+      "name": "router"
+    },
+    "source": {
+      "ip": "192.168.1.1"
+    },
+    "message": "admin: Configuration changed from console by admin"
+  }
+]

@@ -1,0 +1,34 @@
+title: Sensitive Command Run via Sudo
+id: 6843d755-e9a1-4b25-9e28-2045023478ee
+status: stable
+description: >
+    A sudo-executed command touched account management, sudoers, file
+    attributes, firewall or power state - worth reviewing in a homelab.
+references:
+    - https://attack.mitre.org/techniques/T1548/003/
+author: homelab-siem
+date: 2026/10/31
+tags:
+    - attack.t1548.003
+    - attack.privilege_escalation
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    sel_sudo:
+        event.action: sudo_command
+    sel_cmd:
+        process.command_line|contains:
+            - /sbin/useradd
+            - /sbin/userdel
+            - /sbin/usermod
+            - /sbin/visudo
+            - /bin/passwd
+            - chattr
+            - /sbin/iptables
+            - /sbin/reboot
+            - /sbin/shutdown
+    condition: sel_sudo and sel_cmd
+falsepositives:
+    - Legitimate administration, documented change windows
+level: medium

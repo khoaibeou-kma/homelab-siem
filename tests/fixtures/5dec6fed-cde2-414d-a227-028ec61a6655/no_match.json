@@ -1,0 +1,16 @@
+[
+  {
+    "@timestamp": "2026-10-31T10:00:00Z",
+    "event": {
+      "code": "4104",
+      "dataset": "windows.security"
+    },
+    "host": {
+      "name": "WIN-LAB01"
+    },
+    "process": {
+      "command_line": "Get-Process | Sort-Object CPU"
+    },
+    "message": "ScriptBlock log"
+  }
+]
