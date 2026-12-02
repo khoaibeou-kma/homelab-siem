@@ -18,7 +18,7 @@ detection:
     sel_ps:
         event.code: "4104"
     sel_cmdline:
-        process.command_line|contains:
+        process.command_line|contains: &indicators
             - " -enc"
             - " -w hidden"
             - " -nop"
@@ -27,7 +27,9 @@ detection:
             - "FromBase64String"
             - "Invoke-Mimikatz"
             - "Invoke-Expression"
-    condition: sel_ps and sel_cmdline
+    sel_script:
+        powershell.file.script_block_text|contains: *indicators
+    condition: sel_ps and (sel_cmdline or sel_script)
 falsepositives:
     - Administrative scripts using encoded commands deliberately
 level: high

@@ -23,10 +23,14 @@ network. See [Security](../SECURITY.md) for the remaining lab limitations.
 | `OPENSEARCH_HEAP` | `4g` | JVM heap for OpenSearch |
 | `DETECT_INTERVAL_SECONDS` | `60` | detection cycle period |
 | `DETECT_LOOKBACK_MINUTES` | `15` | window queried each cycle |
+| `SIEM_TIMEZONE` | `UTC` | IANA time zone for the after-hours rule, e.g. `Asia/Ho_Chi_Minh`. Event timestamps stay in UTC. |
 | `ALERT_COOLDOWN_MINUTES` | `120` | re-alert suppression per fingerprint |
 | `LOG_RETENTION_DAYS` / `ALERT_RETENTION_DAYS` | `14` / `90` | ISM delete age |
 | `MAX_TOTAL_INDEX_SIZE_GB` | `20` | quota; eligible older logs are removed before alert history |
 | `WEBHOOK_TYPE` / `ALERT_WEBHOOK_URL` | empty | notifications (leave empty to disable) |
+
+Maintenance expires detector fingerprints older than both the cooldown and the lookback.
+Alert documents retain their own retention period.
 
 ## Troubleshooting
 

@@ -36,8 +36,7 @@ not a capacity-tested large-scale SIEM.
 ## D4 - OpenSearch security plugin ON with demo TLS
 
 The stack keeps the security plugin enabled (image default) with demo certificates and a
-randomly generated admin password. Consequence: all internal clients (Vector, detector,
-Winlogbeat) connect over HTTPS with certificate verification disabled. Combined with
+randomly generated admin password. Consequence: the internal clients (Vector and detector) connect over HTTPS with certificate verification disabled. Combined with
 localhost-only port bindings this is a reasonable homelab posture; production would swap in a
 real CA. Details in `SECURITY.md`.
 
@@ -64,11 +63,11 @@ The user requirement says "ILM", which is the Elasticsearch term. OpenSearch's e
 `alerts-*` that delete indices after the configured age. A total-size quota cleanup also runs
 inside the detector as a second line of defense (ISM alone cannot express "cap total storage").
 
-## D8 - Winlogbeat writes directly to OpenSearch (no Vector hop)
+## D8 - Winlogbeat file output feeds the existing Vector collector
 
-Winlogbeat 7.17 emits the Elasticsearch 7.10 protocol and already produces ECS-shaped events.
-Sending it straight to `https://127.0.0.1:9200` avoids an extra hop (and a beats-input bridge
-that Vector does not provide). Unverified on a real Windows agent so far - see VERIFICATION.md.
+Winlogbeat writes rotating JSON files in the checkout's existing log mount. Vector applies
+the same Windows field mappings as for other inputs. The agent needs no OpenSearch credentials.
+See [Windows agent setup](windows-agent.md) for the paths and verification steps.
 
 ## D9 - Two containers run as root, on purpose, documented
 

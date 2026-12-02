@@ -108,6 +108,7 @@ services:
       retries: 3
     environment:
       OPENSEARCH_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?run make init first}
+      SIEM_TIMEZONE: ${SIEM_TIMEZONE:-UTC}
     volumes:
       - ./config/vector/vector.toml:/etc/vector/vector.toml:ro
       - ./data/logs:/var/log/real:ro

@@ -48,6 +48,7 @@ def test_single_event_rule_reads_beyond_first_page_and_clears_latest_context() -
     assert len(matches) == 512
     assert matches[-1]["_id"] == "511"
     assert client.search.call_args.kwargs["body"]["size"] == SEARCH_PAGE_SIZE
+    assert engine._time_filter()["range"]["@timestamp"] == {"gte": "now-15m", "lte": "now"}
     assert client.search.call_args.kwargs["body"]["sort"] == ["_doc"]
     assert client.search.call_args.kwargs["params"]["allow_partial_search_results"] == "false"
     assert client.scroll.call_count == 2
@@ -143,6 +144,18 @@ def quota_engine(monkeypatch):
         return [call.kwargs["index"] for call in client.indices.delete.call_args_list]
 
     return run
+
+
+@pytest.mark.parametrize(("cooldown", "expected"), [(120, 120), (3, 15)])
+def test_only_expired_cooldown_records_are_removed(cooldown: int, expected: int) -> None:
+    client = Mock()
+    client.indices.stats.return_value = {"indices": {}}
+    Engine(replace(_config(), cooldown_minutes=cooldown), client).maintenance()
+    client.delete_by_query.assert_called_once_with(
+        index="detector-state",
+        body={"query": {"range": {"last_alert": {"lt": f"now-{expected}m"}}}},
+        params={"conflicts": "proceed"},
+    )
 
 
 def test_quota_removes_old_log_instead_of_todays_alerts(quota_engine) -> None:

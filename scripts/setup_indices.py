@@ -83,6 +83,7 @@ def put_index_templates(os_client: OpenSearch) -> None:
                         "process.name": {"type": "keyword"},
                         # keyword (not text) so wildcard/contains detections match
                         "process.command_line": {"type": "keyword"},
+                        "powershell.file.script_block_text": {"type": "wildcard"},
                         "container.name": {"type": "keyword"},
                     },
                 },

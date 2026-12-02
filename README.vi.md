@@ -10,7 +10,7 @@ chạy trên localhost.
 ## Kiến trúc
 
 - **Vector** thu thập log (auth/syslog Linux, Docker, syslog router qua UDP/TCP 5514, JSON
-  injection, Winlogbeat ghi thẳng vào OpenSearch) và chuẩn hóa theo **ECS**.
+  injection, Winlogbeat ghi JSON để Vector thu thập) và chuẩn hóa theo **ECS**.
 - **OpenSearch single-node** (heap 4GB, TLS demo, chỉ lắng nghe 127.0.0.1) + **Dashboards** có
   dashboard import tự động.
 - **Detection engine** Python chạy định kỳ, parse luật bằng **pySigma**, ghi cảnh báo vào

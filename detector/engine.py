@@ -108,7 +108,7 @@ class Engine:
     # ------------------------------------------------------------- matching --
 
     def _time_filter(self) -> dict[str, Any]:
-        return {"range": {"@timestamp": {"gte": f"now-{self.cfg.lookback_minutes}m"}}}
+        return {"range": {"@timestamp": {"gte": f"now-{self.cfg.lookback_minutes}m", "lte": "now"}}}
 
     def _search_events(self, rule: RuleFile) -> Iterator[dict[str, Any]]:
         """Read one consistent scroll snapshot without a total-hit cap."""
@@ -232,6 +232,19 @@ class Engine:
 
     def maintenance(self) -> None:
         """Prefer old logs over alert history, protecting active/lookback indices."""
+        # A refreshed fingerprint can change during the scan. OpenSearch skips
+        # it on version conflict so an active cooldown survives cleanup.
+        keep_minutes = max(self.cfg.cooldown_minutes, self.cfg.lookback_minutes, 1)
+        try:
+            self.client.delete_by_query(
+                index=STATE_INDEX,
+                body={"query": {"range": {"last_alert": {"lt": f"now-{keep_minutes}m"}}}},
+                params={"conflicts": "proceed"},
+            )
+        except NotFoundError:
+            pass
+        except Exception as exc:
+            logger.warning("could not expire old cooldown records: %s", exc)
         try:
             stats = self.client.indices.stats(index="logs-*,alerts-*")
             sizes = {

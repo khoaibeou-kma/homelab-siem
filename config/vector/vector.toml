@@ -25,7 +25,7 @@ read_from = "beginning"
 # Windows-shaped events as JSON lines (synthetic generator / manual import).
 [sources.windows_files]
 type = "file"
-include = ["/var/log/sim/windows.json"]
+include = ["/var/log/sim/windows.json", "/var/log/real/windows/winlogbeat*"]
 read_from = "beginning"
 
 # Real Linux logs dropped as files into ./data/logs on the host (bind-mounted
@@ -62,42 +62,18 @@ decoding.codec = "json"
 
 # ------------------------------------------------- file prep (raw lines) ---
 
-# Raw syslog-style file line: "Oct 31 10:00:01 host proc[pid]: message"
-[transforms.prep_auth_files]
+# Accept both traditional syslog timestamps and RFC3339 timestamps with an offset.
+[transforms.prep_linux_files]
 type = "remap"
-inputs = ["auth_files", "real_auth_files"]
+inputs = ["auth_files", "real_auth_files", "syslog_files", "real_syslog_files"]
 drop_on_error = true
 source = '''
 line = to_string(.message) ?? ""
-parsed = parse_regex(line, r'^(?P<ts>\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(?P<host>\S+)\s+(?P<proc>[\w\-.]+)(?:\[\d+\])?:\s(?P<msg>.*)$') ?? {}
+parsed = parse_regex(line, r'^(?P<ts>\d{4}-\S+|\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(?P<host>\S+)\s+(?P<proc>[\w\-.]+)(?:\[\d+\])?:\s(?P<msg>.*)$') ?? {}
 if exists(parsed.ts) {
   ts_norm = replace!(parsed.ts, r'\s+', " ")
   year = format_timestamp(now(), "%Y") ?? ""
-  ."@timestamp" = parse_timestamp(ts_norm + " " + year, format: "%b %d %H:%M:%S %Y") ?? now()
-  .host.name = parsed.host
-  .process.name = parsed.proc
-  .message = parsed.msg
-} else {
-  ."@timestamp" = now()
-  .host.name = "unknown-host"
-  .process.name = "unknown"
-}
-sip = to_string(.source_ip) ?? ""
-if sip != "" { .source.ip = sip }
-.transport = "file"
-'''
-
-[transforms.prep_syslog_files]
-type = "remap"
-inputs = ["syslog_files", "real_syslog_files"]
-drop_on_error = true
-source = '''
-line = to_string(.message) ?? ""
-parsed = parse_regex(line, r'^(?P<ts>\w{3}\s+\d+\s+\d+:\d+:\d+)\s+(?P<host>\S+)\s+(?P<proc>[\w\-.]+)(?:\[\d+\])?:\s(?P<msg>.*)$') ?? {}
-if exists(parsed.ts) {
-  ts_norm = replace!(parsed.ts, r'\s+', " ")
-  year = format_timestamp(now(), "%Y") ?? ""
-  ."@timestamp" = parse_timestamp(ts_norm + " " + year, format: "%b %d %H:%M:%S %Y") ?? now()
+  ."@timestamp" = parse_timestamp(ts_norm, format: "%+") ?? parse_timestamp(ts_norm + " " + year, format: "%b %d %H:%M:%S %Y") ?? now()
   .host.name = parsed.host
   .process.name = parsed.proc
   .message = parsed.msg
@@ -143,19 +119,15 @@ if sip != "" { .source.ip = sip }
 # Auth-related programs go to the auth pipeline; the rest is generic system log.
 [transforms.route_auth]
 type = "route"
-inputs = ["prep_auth_files", "prep_router_udp", "prep_router_tcp"]
+inputs = ["prep_linux_files", "prep_router_udp", "prep_router_tcp"]
 route.auth = 'includes(["sshd","sudo","sudo-edit","useradd","usermod","gpasswd","groupadd","crontab","passwd","unix_chkpwd","sshd-session"], .process.name)'
-
-[transforms.route_syslog]
-type = "route"
-inputs = ["prep_auth_files", "prep_syslog_files"]
-route.system = '!includes(["sshd","sudo","sudo-edit","useradd","usermod","gpasswd","groupadd","crontab","passwd","unix_chkpwd","sshd-session"], .process.name)'
 
 # socket traffic that is not auth-related belongs to the network index
 [transforms.route_network]
 type = "route"
 inputs = ["route_auth._unmatched"]
 route.net = '.transport == "socket"'
+route.system = '.transport == "file"'
 
 # ------------------------------------------------------- Linux auth ECS ----
 
@@ -171,7 +143,7 @@ source = '''
 msg = to_string(.message) ?? ""
 proc = to_string(.process.name) ?? ""
 
-if proc == "sshd" {
+if proc == "sshd" || proc == "sshd-session" {
   failed = parse_regex(msg, r'^Failed \S+ for (?:invalid user )?(?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)') ?? {}
   accepted = parse_regex(msg, r'^Accepted (?P<method>\S+) for (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+)') ?? {}
   if exists(failed.user) {
@@ -189,7 +161,7 @@ if proc == "sshd" {
   } else {
     .event.action = "ssh_other"
   }
-} else if proc == "sudo" {
+} else if proc == "sudo" || proc == "sudo-edit" {
   # "lab-user : TTY=pts/0 ; PWD=/home ; USER=root ; COMMAND=/usr/bin/passwd dev01"
   ok = parse_regex(msg, r'^(?P<user>\S+)\s*:\s*.*?USER=(?P<target>\S+)\s*;\s*COMMAND=(?P<cmd>.*)$') ?? {}
   if exists(ok.user) {
@@ -219,9 +191,9 @@ if proc == "sshd" {
   if exists(g.user) { .user.name = g.user }
   if exists(g.group) { .user.target.group.name = g.group }
 } else if proc == "crontab" {
-  .event.action = "crontab_modified"
   .event.category = ["process"]
-  u = parse_regex(msg, r'\((?P<user>[\w\-.]+)\)\s+(?P<op>REPLACE|BEGIN EDIT|DELETE|LIST)') ?? {}
+  u = parse_regex(msg, r'^\((?P<user>[^)]+)\)\s+(?P<op>[A-Z]+)\b') ?? {}
+  .event.action = if includes(["REPLACE", "DELETE"], u.op) { "crontab_modified" } else { "crontab_access" }
   if exists(u.user) { .user.name = u.user }
 } else if proc == "passwd" {
   .event.action = "password_changed"
@@ -234,7 +206,7 @@ if proc == "sshd" {
 [[tests]]
 name = "ssh_failed_password_via_file_pipeline"
 [[tests.inputs]]
-insert_at = "prep_auth_files"
+insert_at = "prep_linux_files"
 value = 'Oct 31 10:00:01 labhost sshd[41001]: Failed password for invalid user admin from 203.0.113.66 port 50001 ssh2'
 [[tests.outputs]]
 extract_from = "linux_auth_norm"
@@ -247,7 +219,7 @@ source = '''
 [[tests]]
 name = "ssh_accepted_root"
 [[tests.inputs]]
-insert_at = "prep_auth_files"
+insert_at = "prep_linux_files"
 value = 'Oct 31 10:00:05 labhost sshd[41002]: Accepted publickey for root from 10.0.0.9 port 55000 ssh2'
 [[tests.outputs]]
 extract_from = "linux_auth_norm"
@@ -260,7 +232,7 @@ source = '''
 [[tests]]
 name = "sudo_command"
 [[tests.inputs]]
-insert_at = "prep_auth_files"
+insert_at = "prep_linux_files"
 value = 'Oct 31 10:00:10 labhost sudo: dev01 : TTY=pts/0 ; PWD=/home/dev01 ; USER=root ; COMMAND=/usr/sbin/usermod -aG sudo dev02'
 [[tests.outputs]]
 extract_from = "linux_auth_norm"
@@ -273,7 +245,7 @@ source = '''
 [[tests]]
 name = "useradd_new_account"
 [[tests.inputs]]
-insert_at = "prep_auth_files"
+insert_at = "prep_linux_files"
 value = 'Oct 31 10:00:15 labhost useradd[41003]: new user: name=backupsvc, UID=1002, GID=1002, home=/home/backupsvc, shell=/bin/bash'
 [[tests.outputs]]
 extract_from = "linux_auth_norm"
@@ -287,7 +259,7 @@ source = '''
 
 [transforms.linux_misc_norm]
 type = "remap"
-inputs = ["route_syslog.system"]
+inputs = ["route_network.system"]
 source = '''
 .event.kind = "event"
 .event.dataset = "linux.system"
@@ -332,13 +304,18 @@ if is_string(."@timestamp") {
 } else if is_null(."@timestamp") {
   ."@timestamp" = now()
 }
+if is_null(.event.code) && !is_null(.winlog.event_id) { .event.code = .winlog.event_id }
 code = to_string(.event.code) ?? ""
+if code != "" { .event.code = code }
+if is_string(.winlog.computer_name) { .host.name = .winlog.computer_name }
 
 if code == "4624" {
+  if is_string(.winlog.event_data.TargetUserName) { .user.name = .winlog.event_data.TargetUserName }
   .event.action = "logon_success"
   .event.category = ["authentication"]
   .event.outcome = "success"
 } else if code == "4625" {
+  if is_string(.winlog.event_data.TargetUserName) { .user.name = .winlog.event_data.TargetUserName }
   .event.action = "logon_failed"
   .event.category = ["authentication"]
   .event.outcome = "failure"
@@ -352,6 +329,7 @@ if code == "4624" {
   .event.action = "system_log_cleared"
   .event.category = ["file"]
 } else if code == "4104" {
+  if is_string(.winlog.event_data.ScriptBlockText) { .powershell.file.script_block_text = .winlog.event_data.ScriptBlockText }
   .event.action = "powershell_script_block"
   .event.category = ["process"]
   .event.provider = "Microsoft-Windows-PowerShell"
@@ -399,7 +377,7 @@ source = '''
 # only computed when the event does not carry one (simulate injects fake hours)
 if !exists(.event.hour) {
   if is_null(."@timestamp") { ."@timestamp" = now() }
-  hour_str = format_timestamp(."@timestamp", "%H") ?? ""
+  hour_str = format_timestamp(."@timestamp", "%H", timezone: "${SIEM_TIMEZONE:-UTC}") ?? ""
   .event.hour = to_int(hour_str) ?? null
 }
 if !exists(.host.name) { .host.name = "unknown-host" }
@@ -475,4 +453,88 @@ type = "vrl"
 source = '''
 assert_eq!(.event.dataset, "network.syslog")
 assert_eq!(.labels.siem_validation, "0123456789abcdef0123456789abcdef")
+'''
+
+[[tests]]
+name = "ssh_session_with_explicit_offset"
+[[tests.inputs]]
+insert_at = "prep_linux_files"
+value = '2026-11-30T18:15:00+07:00 labhost sshd-session[42]: Accepted publickey for student from 192.0.2.9 port 55000 ssh2'
+[[tests.outputs]]
+extract_from = "common_enrich"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.action, "ssh_login_success")
+assert_eq!(.user.name, "student")
+assert_eq!(."@timestamp", t'2026-11-30T11:15:00Z')
+'''
+
+[[tests]]
+name = "ordinary_syslog_reaches_linux_index"
+[[tests.inputs]]
+insert_at = "prep_linux_files"
+value = 'Oct 31 10:00:00 labhost systemd[1]: Completed backup.'
+[[tests.outputs]]
+extract_from = "route_index.linux"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.dataset, "linux.system")
+'''
+
+[[tests]]
+name = "crontab_list_is_read_only"
+[[tests.inputs]]
+insert_at = "prep_linux_files"
+value = 'Oct 31 10:00:00 labhost crontab[30]: (student) LIST (student)'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.action, "crontab_access")
+'''
+
+[[tests]]
+name = "crontab_replace_is_a_change"
+[[tests.inputs]]
+insert_at = "prep_linux_files"
+value = 'Oct 31 10:00:00 labhost crontab[30]: (student) REPLACE (student)'
+[[tests.outputs]]
+extract_from = "linux_auth_norm"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.action, "crontab_modified")
+'''
+
+[[tests]]
+name = "winlogbeat_script_block_from_json_line"
+[[tests.inputs]]
+insert_at = "windows_norm"
+value = '{"winlog": {"event_id": 4104, "computer_name": "lab-pc", "event_data": {"ScriptBlockText": "Write-Output hello"}}}'
+[[tests.outputs]]
+extract_from = "route_index.windows"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.code, "4104")
+assert_eq!(.powershell.file.script_block_text, "Write-Output hello")
+assert_eq!(.host.name, "lab-pc")
+assert!(!exists(.process.command_line))
+'''
+
+[[tests]]
+name = "winlogbeat_logon_target_account"
+[[tests.inputs]]
+insert_at = "windows_norm"
+value = '{"winlog": {"event_id": 4624, "event_data": {"TargetUserName": "student"}}}'
+[[tests.outputs]]
+extract_from = "route_index.windows"
+[[tests.outputs.conditions]]
+type = "vrl"
+source = '''
+assert_eq!(.event.action, "logon_success")
+assert_eq!(.user.name, "student")
 '''

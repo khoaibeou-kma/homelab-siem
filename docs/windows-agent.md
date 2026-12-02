@@ -1,69 +1,48 @@
-# Forwarding Windows Event Logs (Winlogbeat + Sysmon)
+# Collect Windows events with Winlogbeat
 
-Goal: stream Windows Security / System / PowerShell events (optionally Sysmon) into
-homelab-siem. The agent runs **on the Windows host that runs Docker Desktop**, writing
-directly to OpenSearch over `127.0.0.1:9200` (no extra collector).
+On the Windows machine running Docker Desktop, Winlogbeat writes newline-delimited JSON to
+`data/logs/windows` in the lab checkout. Vector reads this directory through its existing
+read-only mount, normalizes the events and writes them to `logs-windows-*`. Winlogbeat needs
+read access to the selected Event Logs and write access to this directory.
 
-> Status: instructions are provided but **not yet verified against a live Windows agent**
-> (see docs/VERIFICATION.md).
+1. Start the lab with `make up`. Download and extract [Winlogbeat](https://www.elastic.co/downloads/beats/winlogbeat)
+   on the same host. The example uses its [JSON file output](https://www.elastic.co/guide/en/beats/winlogbeat/7.17/file-output.html).
+2. From the repository root, run the following in an elevated PowerShell. Set `$beat` to the
+   actual install directory. This creates the output directory and writes a separate lab config.
 
-## 1. Install Sysmon (optional but recommended)
+   ```powershell
+   $beat = 'C:\Program Files\Winlogbeat'
+   $spool = (New-Item -ItemType Directory -Force data/logs/windows).FullName.Replace('\', '/')
+   $config = Join-Path $beat 'homelab-siem.yml'
+   $template = Get-Content -Raw config/winlogbeat/winlogbeat.yml
+   [IO.File]::WriteAllText($config, $template.Replace('C:/homelab-siem/data/logs/windows', $spool.Replace("'", "''")), [Text.UTF8Encoding]::new($false))
+   Set-Location $beat
+   .\winlogbeat.exe test config -c $config -e
+   .\winlogbeat.exe -c $config -e
+   ```
 
-1. Download Sysmon from <https://learn.microsoft.com/sysinternals/downloads/sysmon>.
-2. Use the provided starting config:
+3. In Discover, look for a recent event from this computer in `logs-windows-*`. Compare
+   `event.code`, `host.name` and the event time against Event Viewer. If no events arrive,
+   check that new JSON lines appear in the configured directory, then check `docker compose logs vector`.
+4. To use the service, stop the foreground Beat first. Configure the service to use the same
+   lab configuration. For a new installation, put its contents in the service's default
+   `winlogbeat.yml` before running `.\install-service-winlogbeat.ps1` and `Start-Service winlogbeat`.
+   Back up an existing service configuration before replacing it.
 
-```powershell
-.\Sysmon64.exe -accepteula -i <repo>\config\sysmon\sysmonconfig-export.xml
+The example collects Application, System, Security and PowerShell Operational. To collect
+Sysmon, install it and uncomment its Operational channel in the Beat config. PowerShell event
+4104 requires script-block logging on the endpoint. Winlogbeat retains seven local files of
+about 10 MiB each. If Vector stays offline through all rotations, older events can expire.
+
+When upgrading an existing lab, `make up` installs the new template for future daily indices.
+Before starting the Beat, check the active Windows index in Dashboards Dev Tools. If the index
+already exists and lacks the script-block mapping, apply this additive mapping to it (replace
+the date with the actual index date).
+
+```http
+PUT /logs-windows-YYYY.MM.dd/_mapping
+{"properties":{"powershell.file.script_block_text":{"type":"wildcard"}}}
 ```
 
-Update later with `-c`. The included config is deliberately minimal; tune it for your host.
-
-## 2. Install Winlogbeat 7.17
-
-Winlogbeat 7.17 speaks the Elasticsearch 7.10 protocol that OpenSearch 2.x accepts
-(8.x beats require compatibility headers OpenSearch does not provide).
-
-1. Download winlogbeat-7.17.x-windows from
-   <https://www.elastic.co/downloads/past-releases#winlogbeat> and extract to
-   `C:\Program Files\Winlogbeat`.
-2. Copy `<repo>\config\winlogbeat\winlogbeat.yml` over the shipped one.
-3. Store the admin password in the beat keystore (keeps it out of the config file):
-
-```powershell
-cd "C:\Program Files\Winlogbeat"
-.\winlogbeat.exe keystore create
-.\winlogbeat.exe keystore add ES_PASS
-# paste OPENSEARCH_ADMIN_PASSWORD from homelab-siem\.env
-```
-
-4. Test in the foreground:
-
-```powershell
-.\winlogbeat.exe -c winlogbeat.yml -e
-```
-
-You should see `logs-windows-*` appear in OpenSearch
-(`curl -ku admin:<pass> https://127.0.0.1:9200/_cat/indices`).
-
-5. Install as a service:
-
-```powershell
-.\install-service-winlogbeat.ps1
-Start-Service winlogbeat
-```
-
-## 3. What you get
-
-- `logs-windows-YYYY.MM.dd` with ECS events: logon 4624/4625, task creation 4698,
-  log clearing 1102/104, PowerShell 4104 - all fields the detection rules expect
-  (`event.code`, `process.command_line`, `user.name`, `host.name`).
-- The detection rules `suspicious-powershell`, `windows-eventlog-cleared`,
-  `new-scheduled-task`, `login-after-hours` start evaluating real endpoint events.
-
-## Troubleshooting
-
-- **401 Unauthorized** - wrong admin password in the keystore; re-add `ES_PASS`.
-- **x509 certificate error** - expected with demo certs; `ssl.verification_mode: none` is set
-  in the provided config (see SECURITY.md trade-off).
-- **Connection refused** - OpenSearch publishes `127.0.0.1:9200` only; the agent must run on
-  the same host, or you must deliberately change the binding in `docker-compose.yml`.
+If the field already has a different type, use the next daily index with the updated template,
+or reindex historical events into a correctly mapped index.

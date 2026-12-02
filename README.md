@@ -13,7 +13,7 @@ flowchart LR
     Router["Router / firewall syslog · opt-in"] --> Vector
     Docker["Labeled Docker containers · opt-in"] --> DockerVector["Optional Vector collector"]
     DockerVector -->|logs-docker-*| Search[(OpenSearch)]
-    Win["Winlogbeat on Windows"] -->|logs-windows-*| Search
+    Win["Winlogbeat on Windows"] -->|JSON files| Vector
     Vector -->|logs-*| Search
     Search --> Detector["Python + pySigma"]
     Detector -->|alerts-*| Search

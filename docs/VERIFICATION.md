@@ -60,7 +60,7 @@ How every "done" claim was proven. Updated per phase.
 
 ## Explicitly NOT verified (no suitable environment)
 
-- Real Windows agent: Winlogbeat 7.17 -> OpenSearch delivery (`docs/windows-agent.md` is
+- Real Windows agent: Winlogbeat file output -> Vector -> OpenSearch delivery (`docs/windows-agent.md` is
   written but no live Windows endpoint forwarded events during verification).
 - Real router syslog forwarding (simulated via the same UDP socket instead).
 - GitHub Actions workflow execution (requires a pushed repository; syntax validated by
