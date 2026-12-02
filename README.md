@@ -93,7 +93,7 @@ The report was rendered from actual synthetic validation alerts. Hosts, addresse
 ## Roadmap
 
 - Replace the OpenSearch demo TLS setup with a lab CA and verified client connections.
-- Validate ingestion against real Windows and router sources in an isolated test setup.
+- Exercise Windows service startup and log rotation, and validate forwarding from a physical router.
 - Add correlation across successive events and track alert triage in Dashboards.
 
 ## Documentation

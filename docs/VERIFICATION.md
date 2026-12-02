@@ -2,6 +2,10 @@
 
 How every "done" claim was proven. Updated per phase.
 
+See the [2026-12-02 release checks](RELEASE_READINESS.md) for the latest suite totals
+and the native Winlogbeat-to-OpenSearch check. The tables below record earlier phases.
+Hosted results are available in the [GitHub Actions runs](https://github.com/khoaibeou-kma/homelab-siem/actions/workflows/ci.yml).
+
 | Check | Command | Result |
 | ----- | ------- | ------ |
 | Compose file valid | `docker compose config -q` | OK (with generated `.env`) |
@@ -60,10 +64,7 @@ How every "done" claim was proven. Updated per phase.
 
 ## Explicitly NOT verified (no suitable environment)
 
-- Real Windows agent: Winlogbeat file output -> Vector -> OpenSearch delivery (`docs/windows-agent.md` is
-  written but no live Windows endpoint forwarded events during verification).
+- Windows service startup and continuous collection across Winlogbeat file rotation.
 - Real router syslog forwarding (simulated via the same UDP socket instead).
-- GitHub Actions workflow execution (requires a pushed repository; syntax validated by
-  structure and locally-replicated steps).
 - Telegram/Slack/Discord delivery to a real webhook (unit-tested with a fake transport; live
   URLs are user secrets and intentionally absent from the repo).
